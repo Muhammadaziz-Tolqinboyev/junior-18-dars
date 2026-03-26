@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>6-Dars: Pair Programming va Takrorlash</title>
+  <meta name="description" content="PDP Junior Frontend kursi. 6-Dars: Pair Programming, Live Share, Code Review va Kichik Loyiha.">
+  
+  <!-- Fonts: Roboto & Fira Code -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- TailwindCSS Configuration -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#00E0EF',
+            'primary-soft': 'rgba(0, 224, 239, 0.15)',
+            dark: '#002930',
+            'surface-light': '#F8FAFC',
+            'border-soft': '#E2E8F0',
+            'accent-blue': '#3B82F6',
+            'accent-pink': '#EC4899',
+            'accent-purple': '#8B5CF6',
+            'accent-yellow': '#F59E0B'
+          },
+          fontFamily: {
+            sans: ['Roboto', 'sans-serif'],
+            mono: ['Fira Code', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  
+  <!-- Custom CSS for Animations & Layout -->
+  <style>
+    body {
+      background-color: #F8FAFC; 
+      background-image: 
+      radial-gradient(at 0% 0%, rgba(0, 224, 239, 0.1) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(0, 224, 239, 0.1) 0px, transparent 50%);
+      color: #002930;
+      overflow: hidden; 
+      touch-action: pan-y pinch-zoom;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    
+    /* Grid Overlay */
+    body::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: 
+      linear-gradient(to right, rgba(0, 41, 48, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 41, 48, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: -1;
+      pointer-events: none;
+    }
+    
+    /* Scaling Container: 16:9 Aspect Ratio */
+    #presentation-area {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      background-color: transparent;
+      overflow: hidden;
+      transform-origin: center center;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+      border-radius: 1rem;
+    }
+    
+    *:focus-visible {
+      outline: 3px solid #00E0EF;
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+    
+    /* --- XAVFSIZ HUDUD ARXITEKTURASI --- */
+    .slide {
+      position: absolute;
+      top: 80px;    
+      bottom: 80px; 
+      left: 0;
+      right: 0;
+      opacity: 0;
+      transform: translateX(40px);
+      transition: opacity 0.4s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+      pointer-events: none;
+      visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden; 
+    }
+    
+    .slide.active {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+      visibility: visible;
+      z-index: 10;
+    }
+    
+    .slide.previous {
+      transform: translateX(-40px);
+    }
+    
+    .slide-content {
+      flex-grow: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center; 
+      width: 100%;
+      max-width: 1152px;
+      margin: 0 auto;
+      padding: 0 48px; 
+      height: 100%;
+      overflow: hidden;
+    }
+    
+    /* Animations */
+    .slide.active .stagger-1 { animation: slideUpFade 0.5s ease forwards 0.1s; opacity: 0; }
+    .slide.active .stagger-2 { animation: slideUpFade 0.5s ease forwards 0.2s; opacity: 0; }
+    .slide.active .stagger-3 { animation: slideUpFade 0.5s ease forwards 0.3s; opacity: 0; }
+    .slide.active .stagger-4 { animation: slideUpFade 0.5s ease forwards 0.4s; opacity: 0; }
+    .slide.active .stagger-5 { animation: slideUpFade 0.5s ease forwards 0.5s; opacity: 0; }
+    
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.9); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    
+    @keyframes cursorBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+    .cursor-blink { animation: cursorBlink 1s infinite; }
+    
+    @keyframes floatingCursor {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(50px, -20px); }
+      50% { transform: translate(120px, 10px); }
+      75% { transform: translate(40px, 30px); }
+      100% { transform: translate(0, 0); }
+    }
+    .cursor-float-1 { animation: floatingCursor 4s ease-in-out infinite; }
+    .cursor-float-2 { animation: floatingCursor 5s ease-in-out infinite reverse; }
+    
+    /* Code Block */
+    pre.code-block {
+      background: #002930;
+      color: #F8FAFC;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      border-left: 5px solid #00E0EF;
+      overflow-x: auto;
+      font-size: 0.95rem;
+      line-height: 1.4;
+      box-shadow: 0 10px 20px -5px rgba(0, 41, 48, 0.2);
+      font-family: 'Fira Code', monospace;
+    }
+    .tag { color: #F472B6; } 
+    .attr { color: #00E0EF; } 
+    .val { color: #FDE047; } 
+    .comment { color: #94A3B8; font-style: italic; }
+    
+  </style>
+</head>
+<body class="font-sans antialiased text-dark selection:bg-primary selection:text-dark">
+  
+  <div id="presentation-area" class="bg-surface-light">
+    
+    <!-- LOGOTIP -->
+    <header class="absolute top-4 left-6 z-50 pointer-events-none">
+      <div class="bg-white/80 backdrop-blur-md p-2 rounded-2xl shadow-sm border border-border-soft flex items-center gap-3 pointer-events-auto">
+        <div class="w-[45px] h-[45px] bg-primary rounded-xl flex items-center justify-center text-dark text-xl font-black shadow-md">
+          <i class="fa-solid fa-code"></i>
+        </div>
+        <div class="font-black text-lg tracking-tight pr-4 text-dark uppercase hidden sm:block">
+          PDP <span class="text-primary drop-shadow-sm">JUNIOR</span>
+        </div>
+      </div>
+    </header>
+    
+    <!-- SLAYDLAR KONTEYNERI -->
+    <main id="slides-container" class="absolute inset-0">
+      
+      <!-- ================= SLIDE 1: INTRO ================= -->
+      <article class="slide active" id="slide-1" aria-hidden="false">
+        <div class="slide-content items-center text-center">
+          <div class="stagger-1 w-28 h-28 bg-primary-soft text-primary rounded-3xl flex items-center justify-center text-5xl mb-6 shadow-inner border border-primary/30 rotate-12 animate-pop relative">
+            <i class="fa-solid fa-users -rotate-12"></i>
+            <div class="absolute -bottom-2 -right-2 bg-accent-blue text-white w-10 h-10 rounded-full flex items-center justify-center border-4 border-surface-light -rotate-12"><i class="fa-solid fa-laptop-code text-sm"></i></div>
+          </div>
+          <h1 class="stagger-2 text-5xl md:text-6xl font-black text-dark mb-4 leading-tight">
+            Pair Programming <br>
+            <span class="text-primary text-4xl md:text-5xl mt-2 block">va Kuchli Takrorlash</span>
+          </h1>
+          <p class="stagger-3 text-lg md:text-xl text-slate-600 max-w-3xl font-medium mb-10 leading-relaxed">
+            Bugun biz haqiqiy Dasturchilar Kompaniyasida qanday qilib birgalikda kod yozilishini o'rganamiz va kichik Landing Page (Sayt) yasaymiz!
+          </p>
+          <div class="stagger-4">
+            <button onclick="nextSlide()" class="group bg-dark text-white font-bold text-lg px-8 py-3 rounded-xl shadow-lg shadow-dark/30 hover:bg-primary hover:text-dark transition-all duration-300 flex items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary">
+              Boshladik <i class="fa-solid fa-arrow-right group-hover:translate-x-2 transition-transform"></i>
+            </button>
+          </div>
+        </div>
+      </article>
+      
+      <!-- ================= SLIDE 2: PAIR PROGRAMMING NIMA ================= -->
+      <article class="slide" id="slide-2" aria-hidden="true">
+        <div class="slide-content">
+          <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-4 border-b-4 border-primary inline-block self-start pb-2">"Pair Programming" o'zi nima? 🤝</h2>
+          <p class="stagger-2 text-lg text-slate-600 font-medium mb-6 leading-relaxed">
+            <strong>Juftlikda dasturlash (Pair Programming)</strong> — bu ikkita dasturchining bitta kompyuter (yoki loyiha) ustida birgalikda ishlash usulidir. Ikkita aql doim bittadan yaxshiroq ishlaydi!
+          </p>
+          
+          <div class="stagger-3 grid grid-cols-1 md:grid-cols-2 gap-8 w-full mt-2">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-border-soft flex flex-col justify-center items-center text-center group hover:border-primary transition-all">
+              <div class="w-20 h-20 bg-blue-100 text-accent-blue rounded-full flex items-center justify-center text-3xl mb-4 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-bug-slash"></i>
+              </div>
+              <h3 class="text-xl font-bold text-dark mb-2">Xatolar (Bug) kamayadi</h3>
+              <p class="text-sm text-slate-500 px-4">Siz kod yozayotganingizda do'stingiz xatolarni darhol payqaydi. Xatoni topishga ketadigan soatlar tejaladi.</p>
+            </div>
+            
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-border-soft flex flex-col justify-center items-center text-center group hover:border-accent-pink transition-all">
+              <div class="w-20 h-20 bg-pink-100 text-accent-pink rounded-full flex items-center justify-center text-3xl mb-4 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-rocket"></i>
+              </div>
+              <h3 class="text-xl font-bold text-dark mb-2">Tezroq o'rganasiz</h3>
+              <p class="text-sm text-slate-500 px-4">Har bir odam CSS ning o'ziga xos sirlarini biladi. Birga ishlaganda sirlar bilan bo'lishasiz (Networking).</p>
+            </div>
+          </div>
+        </div>
+      </article>
+      
+      <!-- ================= SLIDE 3: ROLLAR (DRIVER VS NAVIGATOR) ================= -->
+      <article class="slide" id="slide-3" aria-hidden="true">
+        <div class="slide-content">
+          <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-4 border-b-4 border-primary inline-block self-start pb-2">Juftlik Rol'lari: Kim nima qiladi? 🎭</h2>
+          <p class="stagger-2 text-lg text-slate-600 font-medium mb-6 leading-relaxed">
+            Pair programming tasodifiy jarayon emas. Unda har bir odamning o'zining aniq vazifasi va qoidalari bor!
+          </p>
+          
+          <div class="stagger-3 flex flex-col md:flex-row gap-8 w-full items-stretch">
+            <!-- Driver -->
+            <div class="flex-1 bg-white p-8 rounded-3xl shadow-sm border-2 border-accent-blue flex flex-col relative overflow-hidden">
+              <div class="absolute top-0 right-0 bg-accent-blue text-white px-4 py-1 rounded-bl-xl font-bold text-sm">Role: 1</div>
+              <div class="flex items-center gap-4 mb-4">
+                <div class="bg-blue-100 text-accent-blue w-14 h-14 rounded-xl flex items-center justify-center text-2xl font-bold"><i class="fa-regular fa-keyboard"></i></div>
+                <h3 class="text-2xl font-bold text-dark">Driver (Haydovchi)</h3>
+              </div>
+              <p class="text-base text-slate-600 mb-4 font-medium">Sichqoncha va klaviatura uning qo'lida bo'ladi. U faqat <strong class="text-accent-blue">kod yozishga</strong> diqqatini qaratadi.</p>
+              <ul class="text-sm text-slate-500 space-y-2 list-disc pl-5 font-bold">
+                <li>Navigator nima desa, shuni yozadi.</li>
+                <li>O'z fikrini yozishdan oldin sherigiga tushuntiradi.</li>
+                <li>Hech qachon indamasdan kod yozmaydi!</li>
+              </ul>
+            </div>
+            
+            <!-- Navigator -->
+            <div class="flex-1 bg-white p-8 rounded-3xl shadow-sm border-2 border-accent-yellow flex flex-col relative overflow-hidden">
+              <div class="absolute top-0 right-0 bg-accent-yellow text-dark px-4 py-1 rounded-bl-xl font-bold text-sm">Role: 2</div>
+              <div class="flex items-center gap-4 mb-4">
+                <div class="bg-yellow-100 text-accent-yellow w-14 h-14 rounded-xl flex items-center justify-center text-2xl font-bold"><i class="fa-regular fa-map"></i></div>
+                <h3 class="text-2xl font-bold text-dark">Navigator (Shturman)</h3>
+              </div>
+              <p class="text-base text-slate-600 mb-4 font-medium">U kod yozmaydi, faqat <strong class="text-accent-yellow">ekranga qarab o'ylaydi</strong> va xatolarni qidiradi.</p>
+              <ul class="text-sm text-slate-500 space-y-2 list-disc pl-5 font-bold">
+                <li>Keyingi qadamni qanday yozishni o'ylaydi.</li>
+                <li>Sintaksis xatolarini tekshirib boradi (yopilmagan teglarni topadi).</li>
+                <li>"Haydovchi"ga yo'l ko'rsatadi.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+      
+      <!-- ================= SLIDE 4: VS CODE LIVE SHARE ================= -->
+      <article class="slide" id="slide-4" aria-hidden="true">
+        <div class="slide-content">
+          <div class="w-full text-left mb-6">
+            <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-3 border-b-4 border-primary inline-block pb-2">VS Code "Live Share" Sirlari 📡</h2>
+            <p class="stagger-2 text-lg text-slate-600 font-medium leading-relaxed">
+              Bitta kompyuterda o'tirib navbatlashib ishlash ham zo'r. Lekin, dunyoning ikki chetida turib, bitta kodni qanday yozish mumkin? Buning maxsus kengaytmasi bor!
+            </p>
+          </div>
+          
+          <div class="stagger-3 bg-dark p-8 rounded-3xl border border-gray-700 shadow-2xl relative overflow-hidden flex flex-col md:flex-row gap-6 items-center">
+            <div class="w-full md:w-1/2 z-10">
+              <div class="flex items-center gap-3 mb-4">
+                <i class="fa-solid fa-tower-broadcast text-3xl text-accent-padding"></i>
+                <h3 class="text-2xl font-bold text-white">Live Share nima qiladi?</h3>
+              </div>
+              <ul class="text-gray-300 space-y-3 text-base">
+                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-primary mt-1"></i> <span>O'z loyihangizga do'stingizni maxsus havola (link) orqali taklif qilasiz.</span></li>
+                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-primary mt-1"></i> <span>Ikkita alohida kursor bitta ekranda paydo bo'ladi.</span></li>
+                <li class="flex items-start gap-2"><i class="fa-solid fa-check text-primary mt-1"></i> <span>U sizning kodingizni tahrirlashi yoki Localhost serveringizni ko'rishi mumkin.</span></li>
+              </ul>
+            </div>
+            
+            <!-- Visual representation of dual cursors -->
+            <div class="w-full md:w-1/2 bg-black/50 border border-gray-600 rounded-xl p-4 h-48 relative overflow-hidden font-mono text-sm shadow-inner z-10">
+              <div class="text-gray-400 mb-2">// style.css</div>
+              <div class="text-white">.button {</div>
+                <div class="text-white pl-4 relative">
+                  <span class="text-primary">background</span>: <span class="text-yellow-300">blue</span>;
+                  <!-- Cursor 1 (Driver) -->
+                  <div class="absolute -top-3 left-[140px] cursor-float-1 z-20">
+                    <div class="text-white text-[10px] bg-red-500 px-1 rounded absolute -top-4 -left-2 whitespace-nowrap font-sans font-bold">Ali (Driver)</div>
+                    <i class="fa-solid fa-arrow-pointer text-red-500 text-lg"></i>
+                  </div>
+                </div>
+                <div class="text-white pl-4 mt-2 relative">
+                  <span class="text-primary">border-radius</span>: <span class="text-yellow-300">10px</span>;
+                  <!-- Cursor 2 (Navigator) -->
+                  <div class="absolute -top-1 left-[180px] cursor-float-2 z-20">
+                    <div class="text-white text-[10px] bg-green-500 px-1 rounded absolute -top-4 -left-2 whitespace-nowrap font-sans font-bold">Vali (Nav)</div>
+                    <i class="fa-solid fa-arrow-pointer text-green-500 text-lg"></i>
+                  </div>
+                </div>
+                <div class="text-white">}</div>
+              </div>
+            </div>
+          </div>
+        </article>
+        
+        <!-- ================= SLIDE 5: CODE REVIEW ================= -->
+        <article class="slide" id="slide-5" aria-hidden="true">
+          <div class="slide-content">
+            <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-6 border-b-4 border-primary inline-block self-start pb-2">Code Review (Kodni Tahlil Qilish) 🔎</h2>
+            
+            <div class="stagger-2 bg-white p-8 rounded-3xl shadow-sm border border-border-soft flex gap-8 items-center">
+              <div class="w-1/2 space-y-4">
+                <h3 class="text-xl font-bold text-dark">Boshqalar yozgan kodni qanday tekshiramiz?</h3>
+                <p class="text-base text-slate-600 leading-relaxed mb-4">
+                  Boshqa dasturchining kodi ustida izoh qoldirish yoki xatosini to'g'rilash (Code Review) har kuni qilinadigan ishdir. Buni doim <strong class="text-accent-padding">xushmuomalalik bilan</strong> qilish kerak!
+                </p>
+                
+                <div class="bg-surface-light p-4 rounded-xl border-l-4 border-accent-padding">
+                  <h4 class="font-bold text-dark text-sm uppercase mb-1">✅ To'g'ri Feedback (Fikr):</h4>
+                  <p class="text-sm text-slate-600">"Qo'lingga dard bermasin! Lekin bu yerda margin o'rniga padding ishlatsak, dizayn qulayroq bo'larmidi deb o'yladim."</p>
+                </div>
+                
+                <div class="bg-surface-light p-4 rounded-xl border-l-4 border-accent-margin">
+                  <h4 class="font-bold text-dark text-sm uppercase mb-1">❌ Noto'g'ri Feedback:</h4>
+                  <p class="text-sm text-slate-600">"Bu koding umuman ishlamaydi. Hammasini noto'g'ri yozibsan!"</p>
+                </div>
+              </div>
+              
+              <div class="w-1/2 flex justify-center relative">
+                <div class="bg-dark p-6 rounded-2xl border border-gray-600 w-full max-w-sm shadow-[0_10px_30px_rgba(0,0,0,0.2)]">
+                  <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                    <span class="text-gray-300 font-bold"><i class="fa-solid fa-code-pull-request mr-2"></i> index.html</span>
+                  </div>
+                  <div class="font-mono text-sm text-gray-300 relative">
+                    &lt;div id="header"&gt;<br>
+                    &nbsp;&nbsp;&lt;span id="header"&gt;Logo&lt;/span&gt;<br>
+                    &lt;/div&gt;
+                    
+                    <!-- Fake comment bubble -->
+                    <div class="absolute -right-6 top-4 bg-white p-3 rounded-lg shadow-lg border border-gray-200 w-48 z-10 animate-pop" style="animation-delay: 1s;">
+                      <div class="flex items-center gap-2 mb-1">
+                        <div class="w-5 h-5 bg-accent-purple rounded-full"></div>
+                        <span class="text-xs font-bold text-dark">Shturman</span>
+                      </div>
+                      <p class="text-xs text-slate-600">ID lar takrorlanyapti! <code>&lt;span&gt;</code> ga boshqa ID beraylik.</p>
+                      <div class="absolute w-3 h-3 bg-white border-l border-b border-gray-200 -left-1.5 top-5 transform rotate-45"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        
+        <!-- ================= SLIDE 6: MINI PRACTICE ================= -->
+        <article class="slide" id="slide-6" aria-hidden="true">
+          <div class="slide-content">
+            <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-6 border-b-4 border-primary inline-block self-start pb-2">Kichik Mashg'ulot: Juftlikda Ishtirok 🎭</h2>
+            
+            <div class="stagger-2 bg-white p-8 rounded-3xl shadow-sm border border-border-soft flex gap-8 items-center">
+              <div class="w-1/2 space-y-4">
+                <h3 class="text-2xl font-bold text-primary mb-2">Vazifa: CSS "Sehrli Tugma"</h3>
+                <p class="text-base text-slate-600 leading-relaxed mb-4">
+                  Sherigingiz bilan bitta CSS tugma (button) dizaynini qiling. Biri yozadi, ikkinchisi kuzatadi.
+                </p>
+                <ul class="text-slate-700 space-y-3 list-decimal pl-5 font-bold text-sm">
+                  <li>Ustoz sheriklar belgilaydi.</li>
+                  <li><code>&lt;button class="btn"&gt;</code> yarating.</li>
+                  <li><strong>Navigator</strong> quyidagi buyruqlarni beradi: Padding: 15px 30px, Border-radius: 8px, Background: primary rangi, Color: oq.</li>
+                  <li><strong>Driver</strong> kodni yozadi va xatosiz ekanini tasdiqlaydi.</li>
+                  <li>So'ngra o'rin almashtirasiz!</li>
+                </ul>
+              </div>
+              
+              <div class="w-1/2 flex justify-center">
+                <div class="w-[280px] bg-slate-100 border border-slate-300 rounded-3xl p-8 flex flex-col items-center text-center shadow-inner">
+                  <h4 class="text-lg font-bold text-dark mb-6">Natija shunday bo'lishi kerak:</h4>
+                  <button class="w-full bg-primary text-white font-black py-4 rounded-xl shadow-[0_10px_20px_rgba(0,224,239,0.3)] hover:scale-105 transition-transform border border-transparent hover:border-white focus:outline-none">
+                    Bosing!
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        
+        <!-- ================= SLIDE 7: MAIN PROJECT (LANDING PAGE) ================= -->
+        <article class="slide" id="slide-7" aria-hidden="true">
+          <div class="slide-content">
+            <div class="w-full text-left mb-6">
+              <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-3 border-b-4 border-primary inline-block pb-2">Asosiy Loyiha: Landing Page 🚀</h2>
+              <p class="stagger-2 text-lg text-slate-600 font-medium leading-relaxed">
+                O'tgan barcha darslarimizni (Box Model, Display, Background, Grouping) jamlab, juftlikda 1 ta chiroyli sayt sahifasini tuzamiz.
+              </p>
+            </div>
+            
+            <div class="stagger-3 grid grid-cols-3 gap-6 w-full">
+              <!-- Step 1 -->
+              <div class="bg-white p-6 rounded-2xl shadow-sm border-t-4 border-accent-blue flex flex-col items-center text-center">
+                <div class="w-12 h-12 bg-blue-100 text-accent-blue rounded-full flex items-center justify-center font-bold text-xl mb-4">1</div>
+                <h3 class="font-bold text-dark text-lg mb-2">Header & Menu</h3>
+                <p class="text-xs text-slate-500 mb-4"><code>&lt;header&gt;</code> ichida Logo va Navigatsiyani joylang. Linklarni <code>inline-block</code> orqali yonma-yon qo'ying.</p>
+                <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-mono">display: inline-block</span>
+              </div>
+              
+              <!-- Step 2 -->
+              <div class="bg-white p-6 rounded-2xl shadow-sm border-t-4 border-accent-pink flex flex-col items-center text-center">
+                <div class="w-12 h-12 bg-pink-100 text-accent-pink rounded-full flex items-center justify-center font-bold text-xl mb-4">2</div>
+                <h3 class="font-bold text-dark text-lg mb-2">Hero Section (Fon)</h3>
+                <p class="text-xs text-slate-500 mb-4">Katta quti oching. Orqasiga ajoyib rasm qo'ying. Markazda katta sarlavha va tugma bo'lsin.</p>
+                <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-mono">background-size: cover</span>
+              </div>
+              
+              <!-- Step 3 -->
+              <div class="bg-white p-6 rounded-2xl shadow-sm border-t-4 border-accent-yellow flex flex-col items-center text-center">
+                <div class="w-12 h-12 bg-yellow-100 text-accent-yellow rounded-full flex items-center justify-center font-bold text-xl mb-4">3</div>
+                <h3 class="font-bold text-dark text-lg mb-2">Features (Kartalar)</h3>
+                <p class="text-xs text-slate-500 mb-4">Sayt ostida 3 ta kichik karta (div) bo'lsin. Margin va Padding yordamida ularni chiroyli joylashtiring.</p>
+                <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-mono">padding, border-radius</span>
+              </div>
+            </div>
+          </div>
+        </article>
+        
+        <!-- ================= SLIDE 8: QUIZ ================= -->
+        <article class="slide" id="slide-8" aria-hidden="true">
+          <div class="slide-content items-center text-center">
+            <h2 class="stagger-1 text-5xl font-black text-dark mb-10">Bilimni Sinaymiz 🧠</h2>
+            
+            <div class="stagger-2 w-full max-w-4xl bg-white p-10 rounded-3xl shadow-sm border border-border-soft text-center">
+              <p class="text-2xl text-slate-700 font-bold mb-8 leading-relaxed">
+                Pair Programming (Juftlikda ishlash) jarayonida <span class="text-accent-blue border-b-2 border-accent-blue">"Shturman/Navigator"</span> ning vazifasi nima?
+              </p>
+              
+              <div class="flex flex-col gap-4 text-left">
+                <button onclick="checkQuiz(this, false)" class="quiz-btn bg-surface-light border-2 border-border-soft text-slate-700 font-mono font-bold text-lg p-5 rounded-2xl hover:border-primary hover:bg-primary-soft transition-all focus:outline-none">
+                  A) Faqatgina kod yozish va klaviaturani boshqarish.
+                </button>
+                <button onclick="checkQuiz(this, true)" class="quiz-btn bg-surface-light border-2 border-border-soft text-slate-700 font-mono font-bold text-lg p-5 rounded-2xl hover:border-primary hover:bg-primary-soft transition-all focus:outline-none">
+                  B) Kod yozmaydi, ekranga qarab o'ylaydi, xatolarni tekshiradi va yo'l ko'rsatadi.
+                </button>
+                <button onclick="checkQuiz(this, false)" class="quiz-btn bg-surface-light border-2 border-border-soft text-slate-700 font-mono font-bold text-lg p-5 rounded-2xl hover:border-primary hover:bg-primary-soft transition-all focus:outline-none">
+                  C) Sherigiga xalaqit berish va faqat xatolarini kulib ustidan kulish.
+                </button>
+              </div>
+              
+              <div id="quiz-result" class="mt-6 text-xl font-bold hidden transition-all" aria-live="polite"></div>
+            </div>
+          </div>
+        </article>
+        
+        <!-- ================= SLIDE 9: HOMEWORK / WRAP UP ================= -->
+        <article class="slide" id="slide-9" aria-hidden="true">
+          <div class="slide-content">
+            <h2 class="stagger-1 text-3xl md:text-4xl font-black text-dark mb-6 border-b-4 border-primary inline-block self-start pb-2">Xulosa va Uyga Vazifa 📝</h2>
+            
+            <div class="stagger-2 bg-white p-8 rounded-3xl shadow-sm border border-border-soft w-full flex gap-10">
+              <!-- Recap -->
+              <div class="w-1/3 border-r border-slate-200 pr-6 flex flex-col justify-center">
+                <h3 class="font-bold text-xl text-primary mb-4">Dars Xulosasi:</h3>
+                <ul class="space-y-4 text-base text-slate-600 font-medium">
+                  <li><strong class="text-dark">Pair Programming:</strong> 2 kishi 1 ta kod.</li>
+                  <li><strong class="text-accent-blue">Driver:</strong> Kod yozadi.</li>
+                  <li><strong class="text-accent-yellow">Navigator:</strong> O'ylaydi, xato topadi.</li>
+                  <li><strong class="text-green-500">Live Share:</strong> Masofadan birga ishlash uchun VS Code kengaytmasi.</li>
+                </ul>
+              </div>
+              
+              <!-- Homework -->
+              <div class="w-2/3 flex flex-col justify-center pl-2">
+                <ul class="space-y-6 text-base text-slate-700 font-medium">
+                  <li class="flex items-start gap-4">
+                    <div class="w-10 h-10 bg-primary-soft text-primary rounded-xl flex items-center justify-center flex-shrink-0 font-black text-xl shadow-sm"><i class="fa-solid fa-code"></i></div>
+                    <div>
+                      <h3 class="font-bold text-dark text-lg mb-1">Landing Page Tugalash:</h3>
+                      <p class="text-slate-500 text-sm">Darsda boshlagan mitti saytingizni uyda oxiriga yetkazib qo'ying (O'zingiz va sherigingiz ismini ostiga yozib qo'ying).</p>
+                    </div>
+                  </li>
+                  <li class="flex items-start gap-4">
+                    <div class="w-10 h-10 bg-primary-soft text-primary rounded-xl flex items-center justify-center flex-shrink-0 font-black text-xl shadow-sm"><i class="fa-solid fa-check-double"></i></div>
+                    <div>
+                      <h3 class="font-bold text-dark text-lg mb-1">Code Review:</h3>
+                      <p class="text-slate-500 text-sm">Sherigingiz kodini o'qib, unda margin/paddinglar qanday ishlatilganini ko'ring va kamida 1 ta maslahat bering.</p>
+                    </div>
+                  </li>
+                  <li class="flex items-start gap-4">
+                    <div class="w-10 h-10 bg-primary-soft text-primary rounded-xl flex items-center justify-center flex-shrink-0 font-black text-xl shadow-sm"><i class="fa-solid fa-keyboard"></i></div>
+                    <div>
+                      <h3 class="font-bold text-dark text-lg mb-1">Tezlik:</h3>
+                      <p class="text-slate-500 text-sm">TypingClub: 120-bosqichgacha (Ikkita dasturchi doim tez yozishi kerak!).</p>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </article>
+        
+      </main>
+      
+      <!-- 🎮 FIXED NAVIGATION BAR -->
+      <nav class="absolute bottom-0 left-0 w-full h-[80px] bg-white/90 backdrop-blur-xl border-t border-border-soft flex justify-between items-center px-10 z-50">
+        
+        <button id="prevBtn" onclick="prevSlide()" class="w-12 h-12 bg-surface-light border border-border-soft rounded-full flex items-center justify-center text-slate-600 hover:text-primary hover:border-primary transition-all disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-primary shadow-sm" aria-label="Oldingi slayd">
+          <i class="fa-solid fa-chevron-left text-xl"></i>
+        </button>
+        
+        <div class="flex flex-col items-center flex-grow max-w-lg mx-6">
+          <div id="slideCounter" class="text-sm font-mono font-bold text-slate-500 mb-2 tracking-widest" aria-live="polite">
+            1 / 9
+          </div>
+          <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden" role="progressbar" aria-valuemin="1" aria-valuemax="9" aria-valuenow="1" id="ariaProgress">
+            <div id="progressBar" class="h-full bg-primary transition-all duration-500 ease-out w-[11.1%]" style="box-shadow: 0 0 10px rgba(0,224,239,0.8);"></div>
+          </div>
+        </div>
+        
+        <button id="nextBtn" onclick="nextSlide()" class="w-12 h-12 bg-dark text-primary rounded-full flex items-center justify-center hover:bg-primary hover:text-dark transition-all disabled:opacity-30 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-dark shadow-md" aria-label="Keyingi slayd">
+          <i class="fa-solid fa-chevron-right text-xl"></i>
+        </button>
+        
+      </nav>
+      
+    </div>
+    
+    <!-- JS LOGIC -->
+    <script>
+      // --- 1. Fixed Aspect Ratio Scaling ---
+      function resizePresentation() {
+        const wrapper = document.getElementById('presentation-area');
+        const windowWidth = window.innerWidth;
+        const windowHeight = window.innerHeight;
+        
+        const targetWidth = 1280;
+        const targetHeight = 720;
+        
+        const scaleX = windowWidth / targetWidth;
+        const scaleY = windowHeight / targetHeight;
+        const scale = Math.min(scaleX, scaleY) * 0.98; // 98% 
+        
+        wrapper.style.transform = `scale(${scale})`;
+      }
+      
+      window.addEventListener('resize', resizePresentation);
+      resizePresentation();
+      
+      // --- 2. State Management ---
+      const slides = document.querySelectorAll('.slide');
+      const totalSlides = slides.length;
+      let currentSlideIndex = 0;
+      
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const slideCounter = document.getElementById('slideCounter');
+      const progressBar = document.getElementById('progressBar');
+      const ariaProgress = document.getElementById('ariaProgress');
+      
+      // --- 3. Render Logic ---
+      function renderSlides() {
+        slides.forEach((slide, index) => {
+          slide.classList.remove('active', 'previous');
+          slide.setAttribute('aria-hidden', 'true');
+          
+          if (index === currentSlideIndex) {
+            slide.classList.add('active');
+            slide.setAttribute('aria-hidden', 'false');
+          } else if (index < currentSlideIndex) {
+            slide.classList.add('previous');
+          }
+        });
+        
+        slideCounter.textContent = `${currentSlideIndex + 1} / ${totalSlides}`;
+        const progressPercent = ((currentSlideIndex + 1) / totalSlides) * 100;
+        progressBar.style.width = `${progressPercent}%`;
+        ariaProgress.setAttribute('aria-valuenow', currentSlideIndex + 1);
+        
+        prevBtn.disabled = currentSlideIndex === 0;
+        nextBtn.disabled = currentSlideIndex === totalSlides - 1;
+      }
+      
+      // --- 4. Navigation Controls ---
+      window.nextSlide = function() {
+        if (currentSlideIndex < totalSlides - 1) {
+          currentSlideIndex++;
+          renderSlides();
+        }
+      };
+      
+      window.prevSlide = function() {
+        if (currentSlideIndex > 0) {
+          currentSlideIndex--;
+          renderSlides();
+        }
+      };
+      
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        if (e.key === 'ArrowRight' || e.key === ' ') {
+          e.preventDefault();
+          nextSlide();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          prevSlide();
+        }
+      });
+      
+      // Swipe gestures
+      let touchStartX = 0;
+      let touchEndX = 0;
+      
+      document.addEventListener('touchstart', e => {
+        touchStartX = e.changedTouches[0].screenX;
+      }, { passive: true });
+      
+      document.addEventListener('touchend', e => {
+        touchEndX = e.changedTouches[0].screenX;
+        handleSwipe();
+      }, { passive: true });
+      
+      function handleSwipe() {
+        const threshold = 50;
+        if (touchStartX - touchEndX > threshold) {
+          nextSlide();
+        } else if (touchEndX - touchStartX > threshold) {
+          prevSlide();
+        }
+      }
+      
+      // --- 5. Interactive Elements ---
+      
+      // Quiz
+      window.checkQuiz = function(btnElement, isCorrect) {
+        const buttons = document.querySelectorAll('.quiz-btn');
+        buttons.forEach(btn => {
+          btn.className = 'quiz-btn bg-surface-light border-2 border-border-soft text-slate-700 font-mono font-bold text-lg p-5 rounded-2xl transition-all focus:outline-none text-left';
+        });
+        
+        const result = document.getElementById('quiz-result');
+        result.classList.remove('hidden', 'text-green-500', 'text-red-500');
+        
+        if (isCorrect) {
+          btnElement.className = 'quiz-btn bg-green-50 border-2 border-green-500 text-green-700 font-mono font-bold text-lg p-5 rounded-2xl transition-all focus:outline-none text-left shadow-[0_0_20px_rgba(34,197,94,0.2)]';
+          result.innerHTML = "<i class='fa-solid fa-circle-check mr-2'></i> To'ppa-to'g'ri! Navigator kod yozmaydi, u fikrlaydi.";
+          result.classList.add('text-green-500', 'animate-pop');
+        } else {
+          btnElement.className = 'quiz-btn bg-red-50 border-2 border-red-500 text-red-700 font-mono font-bold text-lg p-5 rounded-2xl transition-all focus:outline-none text-left shadow-[0_0_20px_rgba(239,68,68,0.2)]';
+          result.innerHTML = "<i class='fa-solid fa-circle-xmark mr-2'></i> Xato. E'tibor bering, klaviaturani Haydovchi (Driver) ushlaydi.";
+          result.classList.add('text-red-500', 'animate-pop');
+        }
+      };
+      
+      // Initialize
+      renderSlides();
+      
+    </script>
+  </body>
+  </html>
